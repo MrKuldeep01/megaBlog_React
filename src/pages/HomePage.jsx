@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Container, PostCard } from "../components";
-import { postsService } from "../api/appwrite";
+import { postsService } from "../api/backend";
 import { useAuthStatus } from "../hooks/useAuthStatus";
 
 const HomePage = () => {
@@ -12,7 +12,7 @@ const HomePage = () => {
     postsService
       .listPosts()
       .then((result) => {
-        if (result) setPosts(result.documents);
+        if (result) setPosts(result);
       })
       .catch((err) => setError(err.message || "Failed to load posts"));
   }, []);
@@ -28,7 +28,7 @@ const HomePage = () => {
       <div className="flex flex-wrap gap-4">
         {posts.length > 0 ? (
           posts.map((post) => (
-            <div className="w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(33.333%-0.7rem)] lg:w-[calc(25%-0.75rem)]" key={post.$id}>
+            <div className="w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(33.333%-0.7rem)] lg:w-[calc(25%-0.75rem)]" key={post.id}>
               <PostCard {...post} />
             </div>
           ))

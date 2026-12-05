@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Container } from "../components";
 import { useAuthStatus } from "../hooks/useAuthStatus";
-import { postsService } from "../api/appwrite";
+import { postsService } from "../api/backend";
 
 const AdminPage = () => {
   const { user } = useAuthStatus();
@@ -10,19 +10,16 @@ const AdminPage = () => {
 
   useEffect(() => {
     if (!user) return;
-    // Empty query — listPosts() defaults to status="active" only, which
-    // would undercount the user's private (inactive) posts.
-    postsService.listPosts([]).then((result) => {
-      if (!result) return;
-      setPostCount(result.documents.filter((post) => post.userid === user.$id).length);
+    postsService.listMyPosts().then((result) => {
+      if (result) setPostCount(result.length);
     });
   }, [user]);
 
   if (!user) return null;
 
   const initial = user.name?.charAt(0).toUpperCase() || "?";
-  const memberSince = user.$createdAt
-    ? new Date(user.$createdAt).toLocaleDateString(undefined, { year: "numeric", month: "long" })
+  const memberSince = user.createdAt
+    ? new Date(user.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "long" })
     : null;
 
   return (

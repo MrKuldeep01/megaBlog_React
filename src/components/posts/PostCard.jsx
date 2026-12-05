@@ -1,22 +1,17 @@
 import { Link } from "react-router-dom";
 import { ImageFallback } from "../common";
-import { useFilePreview } from "../../hooks/useFilePreview";
 
-const PostCard = ({ $id, title, featuredimage, status }) => {
-  const { url: postImage, status: imageState } = useFilePreview(featuredimage);
-
+const PostCard = ({ slug, title, image, status }) => {
   return (
-    <Link to={`/post/${$id}`} className="block group">
+    <Link to={`/post/${slug}`} className="block group">
       <div className="w-full bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm hover:shadow-md hover:border-slate-300 transition-all duration-200">
         <div className="w-full aspect-video bg-slate-100 overflow-hidden flex items-center justify-center">
-          {imageState === "ready" ? (
+          {image ? (
             <img
-              src={postImage}
+              src={image}
               alt={title}
               className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
             />
-          ) : imageState === "loading" ? (
-            <div className="w-full h-full animate-pulse bg-slate-200" />
           ) : (
             <ImageFallback />
           )}

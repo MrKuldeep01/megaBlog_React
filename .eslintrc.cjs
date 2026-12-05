@@ -11,6 +11,10 @@ module.exports = {
   parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
   settings: { react: { version: '18.2' } },
   plugins: ['react-refresh'],
+  overrides: [
+    // Backend code runs on Node, not in the browser.
+    { files: ['server/**/*.js', 'api/**/*.js'], env: { node: true, browser: false } },
+  ],
   rules: {
     'react/jsx-no-target-blank': 'off',
     // This project doesn't use the prop-types package or forwardRef display

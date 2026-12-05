@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { useForm } from "react-hook-form";
-import { authService } from "../../api/appwrite";
+import { authService } from "../../api/backend";
 import { login } from "../../store/slices/authSlice";
 import { Button, Input, Logo } from "../common";
 

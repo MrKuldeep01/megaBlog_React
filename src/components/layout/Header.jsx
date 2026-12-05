@@ -30,7 +30,7 @@ const Header = () => {
         <nav className="w-full flex items-center justify-between py-2.5">
           <Link to="/" className="flex items-center gap-2" onClick={() => setOpen(false)}>
             <Logo />
-            <span className="font-semibold text-slate-900 hidden sm:inline">Our Mini Media</span>
+            <span className="font-semibold text-slate-900 hidden sm:inline">Lafz Diary</span>
           </Link>
 
           {/* desktop nav */}

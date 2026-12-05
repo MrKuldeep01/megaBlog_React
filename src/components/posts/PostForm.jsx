@@ -3,9 +3,7 @@ import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { Input, Button } from "../common";
 import RichTextEditor from "./RichTextEditor";
-import { postsService, storageService } from "../../api/appwrite";
-import { useAuthStatus } from "../../hooks/useAuthStatus";
-import { useFilePreview } from "../../hooks/useFilePreview";
+import { postsService } from "../../api/backend";
 import { createSlug } from "../../utils/slug";
 
 const STATUS_OPTIONS = [
@@ -14,10 +12,10 @@ const STATUS_OPTIONS = [
 ];
 
 const PostForm = ({ post }) => {
-  const { user } = useAuthStatus();
   const navigate = useNavigate();
   const imageInputId = useId();
-  const { url: existingImage } = useFilePreview(post?.featuredimage);
+  const existingImage = post?.image;
+  const [submitError, setSubmitError] = useState("");
 
   const {
     register,
@@ -67,27 +65,15 @@ const PostForm = ({ post }) => {
     return () => subscription.unsubscribe();
   }, [watch, setValue, isSlugCustom]);
 
+  // The server uploads the image and removes the replaced one.
   const submitHandler = async (data) => {
-    const newImageFile = data.image?.[0] ? await storageService.uploadFile(data.image[0]) : null;
-
-    if (post) {
-      if (newImageFile) {
-        await storageService.deleteFile(post.featuredimage);
-      }
-      const updated = await postsService.updatePost(post.$id, {
-        ...data,
-        featuredimage: newImageFile ? newImageFile.$id : post.featuredimage,
-      });
-      if (updated) navigate(`/post/${updated.$id}`);
-      return;
+    setSubmitError("");
+    try {
+      const saved = post ? await postsService.updatePost(post.slug, data) : await postsService.createPost(data);
+      navigate(`/post/${saved.slug}`);
+    } catch (error) {
+      setSubmitError(error.message);
     }
-
-    const created = await postsService.createPost({
-      ...data,
-      featuredimage: newImageFile ? newImageFile.$id : null,
-      userid: user.$id,
-    });
-    if (created) navigate(`/post/${created.$id}`);
   };
 
   const previewImage = localPreview || existingImage;
@@ -171,6 +157,10 @@ const PostForm = ({ post }) => {
               ))}
             </div>
           </div>
+
+          {submitError && (
+            <p className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{submitError}</p>
+          )}
 
           <Button
             type="submit"

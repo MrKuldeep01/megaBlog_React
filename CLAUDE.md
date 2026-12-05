@@ -16,7 +16,10 @@ Detailed component/data-flow reference: `docs/ARCHITECTURE.md`.
 - Redux Toolkit 2 + React Redux 9 — single `auth` slice (no other slices)
 - React Hook Form 7 — all forms (login, signup, post form)
 - TinyMCE via `@tinymce/tinymce-react` — rich text editor for post content
-- Appwrite JS SDK 15 — backend-as-a-service: auth, database, file storage
+- Own backend in `server/`: Express 5 + Mongoose 9 (MongoDB Atlas), bcryptjs +
+  jsonwebtoken (httpOnly cookie auth), multer + Cloudinary (images). Runs as a
+  Vercel serverless function (`api/index.js`). Replaced Appwrite (Dec 2026)
+  after the Appwrite Cloud project was deleted.
 - Tailwind CSS 3 (Inter font via Google Fonts) — neutral/professional palette
   (slate + a single indigo accent), no heavy custom theme
 - `html-react-parser` — renders stored HTML content from TinyMCE
@@ -28,23 +31,17 @@ No TypeScript (plain `.jsx`/`.js`).
 
 ```bash
 npm install
-npm run dev       # vite dev server
+npm run dev        # vite dev server (proxies /api -> localhost:5000)
+npm run dev:server # Express API on :5000 (node --watch, reads root .env)
 npm run build     # vite build -> dist/
 npm run preview   # preview a production build
 npm run lint      # eslint . --ext js,jsx --max-warnings 0 (clean)
 ```
 
-Requires a `.env` at the repo root (gitignored) with these Vite-exposed vars
-(names only — see `src/config/env.js`):
-
-```
-VITE_APPWRITE_URL
-VITE_APPWRITE_PROJECT_ID
-VITE_APPWRITE_DB_ID
-VITE_APPWRITE_COLLECTION_ID
-VITE_APPWRITE_BUCKET_ID
-VITE_TINYMCE_KEY
-```
+Requires a `.env` at the repo root (gitignored). Names are listed in
+`.env.example`: `VITE_TINYMCE_KEY` (+ optional `VITE_API_URL`) for the
+frontend; `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLOUDINARY_*` for the
+server. The same server vars must be set in Vercel project settings.
 
 Do not commit `.env` or print its values; treat them as secrets even though
 they are client-side.
@@ -53,12 +50,11 @@ they are client-side.
 
 ```
 src/
-  api/appwrite/         Appwrite integration — one file per responsibility (SRP)
-    client.js           Shared Client instance (endpoint/project) — built once
-    auth.service.js      AuthService — account/session only
-    posts.service.js     PostsService — post document CRUD only
-    storage.service.js   StorageService — file upload/preview/download/delete only
-    index.js             Barrel: { authService, postsService, storageService }
+  api/backend/          HTTP client for our API — one file per responsibility (SRP)
+    client.js           request() fetch wrapper: cookie, JSON/FormData, throws Error(message)
+    auth.service.js      AuthService — signup/login/logout/me
+    posts.service.js     PostsService — post CRUD (image goes with the post as multipart)
+    index.js             Barrel: { authService, postsService }
 
   components/
     common/              Generic UI primitives: Button, Input, Select, Logo, Spinner, Container
@@ -69,7 +65,6 @@ src/
 
   hooks/
     useAuthStatus.js      Wraps the (flat) auth selector — components never read state.status/state.userData directly
-    useFilePreview.js     Shared "fetch an Appwrite file preview URL" logic (was duplicated 3x)
 
   pages/                 One route-level component per route, wired in routes/router.jsx
     HomePage.jsx, PostPage.jsx, LoginPage.jsx, SignupPage.jsx,
@@ -90,6 +85,18 @@ src/
 
   App.jsx                  Root layout: Header/Outlet/Footer, bootstraps auth session on mount
   main.jsx                 ReactDOM root + Redux Provider + RouterProvider only
+
+server/                  Express API, same layering (details: docs/ARCHITECTURE.md)
+  config/env.js          only place that reads process.env
+  db/connect.js          cached Mongoose connection (serverless-safe)
+  models/                User, Post (+ toPublic() = client shape)
+  services/              auth (bcrypt/JWT), posts (CRUD + ownership), storage (Cloudinary)
+  controllers/           thin req -> service -> JSON adapters
+  routes/                /api/auth, /api/posts
+  middleware/            attachUser/requireAuth, upload (multer), errorHandler
+  utils/httpError.js     HttpError(status, message)
+  app.js / index.js      Express app / local listener
+api/index.js             Vercel function entry (vercel.json rewrites /api/* here)
 ```
 
 Each `components/<submodule>/index.js` is that submodule's public API; the
@@ -109,24 +116,18 @@ etc.), so pages keep importing from `"../components"`.
   reducer (state is flat: `state.status` / `state.userData`, not nested under
   `state.auth`) — this quirk is now isolated behind `useAuthStatus()` so
   components don't depend on it directly.
-- **Backend**: Appwrite, accessed only through `src/api/appwrite/*.service.js`
-  singletons, each with a single responsibility (auth vs. post documents vs.
-  file storage) and all sharing one `Client` instance from `client.js`.
-- **File uploads/permissions**: `storageService.uploadFile()` grants
-  `Permission.read(Role.any())` explicitly. Appwrite's "File Security" leaves
-  a file with no explicit permissions unreadable (401/403 on preview/download)
-  — this was the cause of "preview not loading" bugs. This only fixes *new*
-  uploads; any already-broken files need either a permissions fix in the
-  Appwrite console or a re-upload. Displaying images uses `getFileView`
-  (`storageService.getFileView`), not `getFilePreview` — the latter routes
-  through Appwrite Cloud's image-transformation endpoint, which turned out
-  to 403 even with correct bucket permissions since the app never uses
-  resize params anyway.
-- **Post images are optional**: `PostForm`'s featured-image field has no
-  `required` validation; `featuredimage` is sent as `null` on create when
-  none is chosen. If the Appwrite collection's `featuredimage` attribute is
-  marked "Required" at the schema level, that needs to be relaxed too, or
-  creation will fail with a schema validation error instead.
+- **Backend**: our Express API under `/api` (same origin on Vercel; Vite
+  proxies it in dev). The frontend reaches it only through
+  `src/api/backend/*.service.js`. Ownership is enforced on the server: only
+  the author can update/delete, private posts are 404 to everyone else, and
+  `/posts/mine` filters by the cookie's user.
+- **Images**: optional, sent with the post as multipart `image` (images only,
+  4 MB max — Vercel's body limit is 4.5 MB). The server uploads to Cloudinary,
+  stores `{ url, publicId }`, deletes the old image on replace and on post
+  delete. The client only ever sees `post.image` (URL or `null`).
+- **Slugs**: unique per post and used in URLs (`/post/:slug`). `createSlug()`
+  truncates to 12 chars, so collisions are likely — the server returns 409
+  and `PostForm` shows the message.
 - **Auth bootstrap**: `App.jsx` calls `authService.getCurrentUser()` once on
   mount and dispatches `login`/`logout` accordingly, showing a spinner until
   it resolves. It no longer force-redirects logged-out visitors to `/login`
@@ -134,7 +135,7 @@ etc.), so pages keep importing from `"../components"`.
 - **Forms**: `react-hook-form` throughout. Custom `Input`/`Select` use
   `forwardRef` so RHF's `register` attaches directly.
 - **Rich text**: `RichTextEditor.jsx` wraps TinyMCE in an RHF `Controller`;
-  content is stored as an HTML string in Appwrite and rendered via
+  content is stored as an HTML string in MongoDB and rendered via
   `html-react-parser` inside a `.post-content` typography block (see
   `src/index.css`).
 - **Styling**: Tailwind utility classes, neutral slate palette + indigo
@@ -143,18 +144,18 @@ etc.), so pages keep importing from `"../components"`.
 
 ## Conventions / working in this repo
 
-- Add new Appwrite calls to the matching service class in `src/api/appwrite/`
-  (auth vs. posts vs. storage) — keep each service single-purpose.
+- New API calls: add a route → controller → service on the server, and a
+  method on the matching `src/api/backend/` service. Keep each single-purpose;
+  business rules live in `server/services/`, not controllers.
 - Read auth state through `useAuthStatus()`, not `useSelector(state => state.status)`
   directly — it's the one place that knows the store's flat shape.
-- Shared "fetch a file preview" logic belongs in `useFilePreview()`, not
-  copy-pasted per component.
 - New shared components go through their submodule's `index.js`
   (`common`/`layout`/`auth`/`posts`); import from `"../components"` in pages.
 - Page components live in `src/pages/`, named `*Page.jsx`, and are wired into
   `src/routes/router.jsx` manually — there's no file-based routing.
 - Config/env access goes through `src/config/env.js`, not raw
   `import.meta.env.*` in components.
-- Errors from Appwrite calls are largely caught and logged with a fallback
-  return (`null`/`false`) rather than thrown/surfaced — match this pattern
-  unless deliberately improving it.
+- Errors: the server throws `HttpError` and replies `{ message }`. On the
+  client, write calls (`login`, `createAccount`, `createPost`, `updatePost`)
+  throw so forms can show the message; read calls catch, log and return
+  `null`/`false`.

@@ -1,6 +1,6 @@
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
-import { authService } from "../../api/appwrite";
+import { authService } from "../../api/backend";
 import { logout } from "../../store/slices/authSlice";
 import Button from "../common/Button";
 

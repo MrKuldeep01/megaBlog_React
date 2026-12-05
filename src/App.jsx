@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import "./App.css";
-import { authService } from "./api/appwrite";
+import { authService } from "./api/backend";
 import { login, logout } from "./store/slices/authSlice";
 import { Header, Footer, Spinner } from "./components";
 

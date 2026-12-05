@@ -32,149 +32,102 @@ renders nothing rather than redirecting.
 
 ## 2. Module layout
 
-- `src/api/appwrite/` — Appwrite integration, one file per responsibility:
-  `client.js` (shared `Client`), `auth.service.js` (`AuthService`),
-  `posts.service.js` (`PostsService`), `storage.service.js`
-  (`StorageService`). Barrel: `index.js` exports `{ authService,
-  postsService, storageService }`.
+### Frontend (`src/`)
+
+- `src/api/backend/` — HTTP client for our own API, one file per
+  responsibility: `client.js` (`request()` fetch wrapper: sends the auth
+  cookie, JSON or `FormData` bodies, throws `Error(message)` on non-2xx),
+  `auth.service.js` (`AuthService`), `posts.service.js` (`PostsService`).
+  Barrel: `index.js` exports `{ authService, postsService }`. There is no
+  frontend storage service — images travel with the post request.
 - `src/components/common/` — generic UI primitives, no app/domain knowledge:
-  `Button`, `Input`, `Select`, `Logo`, `Spinner`, `Container`.
+  `Button`, `Input`, `Select`, `Logo`, `Spinner`, `Container`, `ImageFallback`.
 - `src/components/layout/` — app chrome: `Header`, `Footer`, `Logout`.
 - `src/components/auth/` — `LoginForm`, `SignupForm`, `AuthGuard`.
 - `src/components/posts/` — `PostCard`, `PostForm`, `RichTextEditor`.
-- `src/hooks/` — `useAuthStatus` (auth selector wrapper), `useFilePreview`
-  (shared Appwrite file-preview fetch, used by `PostCard`, `PostForm`,
-  `PostPage`).
+- `src/hooks/useAuthStatus.js` — auth selector wrapper.
 - `src/utils/slug.js` — `createSlug(title)`, pure function.
 - `src/pages/` — one route-level component per route (`*Page.jsx`).
 - `src/store/` — `index.js` (store setup), `slices/authSlice.js`.
 - `src/routes/router.jsx` — the route tree.
-- `src/config/env.js` — reads the six `VITE_*` env vars.
+- `src/config/env.js` — `apiUrl` (`VITE_API_URL`, default `/api`) and
+  `tinymcekey` (`VITE_TINYMCE_KEY`).
 
-## 3. Data flow: creating, editing, fetching, rendering a post
+### Backend (`server/` + `api/`)
 
-### Create (`pages/AddPostPage.jsx` → `components/posts/PostForm.jsx`)
+Express 5 + Mongoose (MongoDB Atlas) + Cloudinary, layered the same way as
+the frontend (one responsibility per file, barrels per folder):
 
-1. `AddPostPage` renders `<PostForm />` with no `post` prop.
-2. RHF is initialized with empty defaults (`title`, `slug`, `content`,
-   `status: "active"`). `formState.errors` drives inline validation messages
-   for title/slug (image has no validation — it's optional).
-3. A `watch` subscription auto-derives `slug` from `title` on every
-   keystroke via `createSlug()` (`src/utils/slug.js`) — lowercases, trims,
-   replaces `\s`/non-word runs with `-`, truncates to 12 chars. The slug
-   field is directly editable too, re-running `createSlug` on input.
-4. The featured-image field is a click-to-upload dropzone (a `<label>`
-   wrapping a visually-hidden file input) rather than a bare `<input
-   type="file">`. Selecting a file drives a local `URL.createObjectURL`
-   preview via `watch("image")` + a `useEffect` (revoked on change/unmount);
-   no file is required to submit.
-5. Status is a two-button segmented control (Public/Private) that calls
-   `setValue("status", ...)` — it maps directly to the `active`/`inactive`
-   DB values, not a raw `<select>`.
-6. On submit (`PostForm.jsx` `submitHandler`):
-   - If a file was chosen, `storageService.uploadFile(file)` uploads it to
-     the bucket with explicit `Permission.read(Role.any())`
-     (`storage.service.js`) — this is what fixes preview/download 403s for
-     new uploads.
-   - `postsService.createPost({ ...data, featuredimage, userid })` — `featuredimage`
-     is the uploaded file's `$id`, or `null` if no image was chosen.
-     `databases.createDocument(dbId, collectionId, slug, {...})` — the
-     Appwrite **document ID is the post's slug**, not an auto ID.
-   - On success, `navigate(/post/${created.$id})`.
+- `server/config/env.js` — the only place that reads `process.env`.
+- `server/db/connect.js` — cached Mongoose connection (reused across warm
+  serverless invocations).
+- `server/models/` — `user.model.js` (`passwordHash` is `select: false`),
+  `post.model.js` (`POST_STATUS`, unique `slug`, `author` ref,
+  `image: { url, publicId }`). Each model has `toPublic()` — the only shape
+  ever sent to the client.
+- `server/services/` — business logic: `auth.service.js` (bcrypt, JWT),
+  `posts.service.js` (CRUD + ownership + slug uniqueness),
+  `storage.service.js` (Cloudinary upload/delete).
+- `server/controllers/` — thin HTTP adapters (read `req`, call a service,
+  send JSON).
+- `server/routes/` — `auth.routes.js`, `posts.routes.js`, `index.js`
+  (mounted at `/api`).
+- `server/middleware/` — `auth.js` (`attachUser`, `requireAuth`),
+  `upload.js` (multer, single optional `image`, 4 MB, images only),
+  `errorHandler.js` (errors → `{ message }`).
+- `server/utils/httpError.js` — `HttpError(status, message)`, thrown by
+  services.
+- `server/app.js` — the Express app; `server/index.js` runs it locally,
+  `api/index.js` exports it as the Vercel serverless function.
 
-### Edit (`pages/EditPostPage.jsx` → `PostForm` with a `post` prop)
+## 3. API
 
-1. `EditPostPage` reads `:slug` from the URL, calls
-   `postsService.getPost(slug)`, stores the result in state. The page also
-   renders a "← Back" link to the post.
-2. Passes it as `<PostForm post={post} />`; RHF defaults seed from `post.*`.
-3. `PostForm` uses `useFilePreview(post?.featuredimage)` to show the current
-   image in the dropzone (previously this called
-   `getFilePreview(parseInt(post.featuredimage))` — the `parseInt` on a
-   non-numeric Appwrite file ID was a latent bug; removed).
-4. On submit: any newly-selected file is uploaded once up front; if present,
-   the old file is deleted and `featuredimage` is set to the new file's
-   `$id`, otherwise it falls back explicitly to `post.featuredimage`
-   (previously this could send `featuredimage: undefined`, relying on
-   `JSON.stringify` dropping the key — now explicit). `postsService.updatePost(...)`
-   is called and navigates to `/post/:id` on success.
+All responses are JSON; errors are `{ message }` with a proper status.
+Auth is a JWT in an httpOnly `token` cookie (7 days, `SameSite=Lax`,
+`Secure` in production).
 
-### Fetch/list (`pages/HomePage.jsx`, `pages/AllPostsPage.jsx`)
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/health` | — | `{ ok: true }` |
+| POST | `/api/auth/signup` | — | `{ name, email, password }` → `{ user }`, sets cookie; 409 duplicate email |
+| POST | `/api/auth/login` | — | `{ email, password }` → `{ user }`, sets cookie; 401 bad credentials |
+| POST | `/api/auth/logout` | — | clears cookie |
+| GET | `/api/auth/me` | optional | `{ user }` or `{ user: null }` |
+| GET | `/api/posts` | — | active posts, newest first |
+| GET | `/api/posts/mine` | required | the caller's posts, any status |
+| GET | `/api/posts/:slug` | optional | 404 if missing, or private and not the author |
+| POST | `/api/posts` | required | multipart: `title, slug, content, status, image?`; 409 slug taken |
+| PUT | `/api/posts/:slug` | author | same fields; can rename slug; new image replaces + deletes old |
+| DELETE | `/api/posts/:slug` | author | also deletes the Cloudinary image |
 
-- `HomePage`: on mount, `postsService.listPosts()` with the default query
-  `[Query.equal("status", "active")]` — shows only **active/public** posts,
-  unfiltered by owner. A transient fetch error auto-clears after 3s via
-  `useEffect` (previously this used `setTimeout` inside the JSX render body,
-  which re-armed a new timer on every re-render — fixed).
-- `AllPostsPage`: calls `listPosts([])` — an explicit empty query array,
-  overriding the default `status="active"` filter — then client-side
-  filters to `post.userid === user?.$id`. This shows the current user's
-  posts of **any** status (private ones render with `PostCard`'s "Private"
-  badge). Previously this called `listPosts()` with no override, which
-  silently applied the active-only default and made private posts invisible
-  even to their own owner.
-- Both render a responsive grid of `PostCard`.
+Public shapes: user `{ id, name, email, createdAt }`; post `{ id, slug,
+title, content, status, author, image, createdAt, updatedAt }` (`image` is a
+URL or `null`, `author` is the user id).
 
-### Render a single post (`pages/PostPage.jsx`)
+## 4. Data flow in the UI
 
-1. Reads `:slug`, calls `postsService.getPost(slug)`; redirects to `/` if
-   not found.
-2. `useFilePreview(post?.featuredimage)` fetches the hero image; a separate
-   `useEffect` fetches `storageService.getFileDownload(...)` for the
-   click-to-download link (kept as a plain effect since it's used only
-   here, not extracted into a hook).
-3. Renders `post.content` (TinyMCE HTML) via `parse(post.content)` inside a
-   `.post-content` block (basic typographic styling in `src/index.css`,
-   since the project has no `@tailwindcss/typography` dependency).
-4. If `isAuthor` (`user.$id === post.userid`; the prop/variable name is now
-   spelled correctly, was "isAuther" before), shows Edit/Delete buttons.
-   Delete calls `postsService.deletePost` then `storageService.deleteFile`,
-   then navigates home.
-
-## 4. Backend integration: Appwrite
-
-All three services share one `Client` from `src/api/appwrite/client.js`
-(`setEndpoint`/`setProject` happens once, not duplicated per service).
-
-**`auth.service.js`** — `AuthService`, exported singleton `authService`.
-Wraps Appwrite `Account`:
-- `createAccount({email, password, name})` → `account.create(...)`, then
-  immediately `this.login(...)`.
-- `login({email, password})` → `account.createEmailPasswordSession(...)`.
-- `getCurrentUser()` → `account.get()`; catches and logs errors, returns
-  `null` on failure (never throws).
-- `logout()` → `account.deleteSessions()` (deletes **all** sessions, not
-  just the current one).
-
-**`posts.service.js`** — `PostsService`, exported singleton `postsService`.
-Post *document* CRUD only: `createPost`, `updatePost`, `deletePost`,
-`getPost`, `listPosts(queries)` — all against `config.appwriteDbId` +
-`config.appwriteCollection`. Document ID = post slug (client-chosen).
-
-**`storage.service.js`** — `StorageService`, exported singleton
-`storageService`. File ops only: `uploadFile` (now passes
-`[Permission.read(Role.any())]`), `deleteFile`, `getFileView`,
-`getFileDownload` — all against `config.appwriteBucket`. `getFileView` is
-used (not `getFilePreview`) — the app never passes resize params, so the
-image-transformation `/preview` endpoint bought nothing, and on Appwrite
-Cloud it turned out to be a narrower/more restrictive authorization path
-than plain file reads (it was 403ing even with correct bucket permissions;
-switching to the raw-file `/view` endpoint fixed it).
-
-All three catch and log errors, returning `false`/`null` rather than
-propagating — callers check truthiness, not try/catch.
-
-**Auth flow across the app**: `App.jsx` calls `authService.getCurrentUser()`
-once on mount; on success dispatches `login({userData})`, on failure
-dispatches `logout()` — it no longer force-navigates to `/login` (that was
-a bug: it made every page, including the public Home/Post pages,
-unreachable for logged-out visitors on first load). Route-level protection
-is `AuthGuard`'s job. `LoginForm`/`SignupForm` additionally dispatch
-`login({userData})` directly after a successful call so the UI updates
-without waiting for a remount.
-
-The commented-out bulk-delete block that used to live in `Home.jsx` has been
-removed (it was dead leftover dev code, not live functionality).
+- **Create/Edit** (`PostForm.jsx`): RHF form (title, slug auto-derived via
+  `createSlug()` until edited, TinyMCE content, Public/Private toggle,
+  click-to-upload image with local object-URL preview). Submit calls
+  `postsService.createPost(data)` or `updatePost(post.slug, data)`, which
+  send one multipart request; the server uploads the image. These two
+  methods **throw**, and the form shows the message (slug taken, image too
+  big, ...). On success it navigates to `/post/<slug>`.
+- **EditPostPage** loads the post and redirects non-authors to the post page
+  (the server also returns 403).
+- **HomePage** → `listPosts()` (public). **AllPostsPage** / **AdminPage** →
+  `listMyPosts()` (filtered on the server, so other users' private posts
+  never reach the browser).
+- **PostPage** → `getPost(slug)`; shows `post.image` directly (click opens
+  the full image), renders `parse(post.content)` in `.post-content`.
+  Edit/Delete show when `post.author === user.id`; delete removes the image
+  server-side.
+- **Auth**: `App.jsx` calls `authService.getCurrentUser()` (`/auth/me`) once
+  on mount and dispatches `login`/`logout`. `LoginForm`/`SignupForm` call
+  `login`/`createAccount` (these throw; the form shows `error.message`).
+  Route protection is `AuthGuard`'s job.
+- Read-only service methods (`getPost`, `list*`, `deletePost`,
+  `getCurrentUser`) catch and log, returning `false`/`null`.
 
 ## 5. State management (Redux Toolkit)
 
@@ -205,8 +158,7 @@ Both actions are dispatched with a payload shaped `{ userData }`, consumed
 via `action.payload.userData`.
 
 No slice/state exists for posts — post data is never put in Redux; pages
-fetch Appwrite directly in a `useEffect` and hold it in local `useState`, or
-via `useFilePreview`/`useAuthStatus` hooks for the shared bits.
+fetch through `postsService` in a `useEffect` and hold it in local `useState`.
 
 ## 6. Styling
 

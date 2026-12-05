@@ -30,7 +30,8 @@ Welcome to **Our Mini Media - Mr Kumar**, a comprehensive media management appli
   - React Hook Form
   - TailwindCSS
 - **Backend:**
-  - Appwrite (Backend as a Service)
+  - Node.js + Express 5 API (serverless on Vercel)
+  - MongoDB Atlas (Mongoose), Cloudinary for images, JWT cookie auth
 - **Deployment:**
   - Vercel
 

@@ -1,4 +1,4 @@
-// Derives a URL-safe post slug from a title (also used as the Appwrite document ID).
+// Derives a URL-safe post slug from a title (unique per post; used in post URLs).
 export function createSlug(value) {
   if (!value || typeof value !== "string") return "";
   return value

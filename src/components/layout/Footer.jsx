@@ -10,7 +10,7 @@ function Footer() {
             <Logo />
             <div>
               <p className="font-semibold text-slate-800">Kuldeep Kumar</p>
-              <p>&copy; {new Date().getFullYear()} Our Mini Media</p>
+              <p>&copy; {new Date().getFullYear()} Lafz Diary</p>
             </div>
           </div>
 

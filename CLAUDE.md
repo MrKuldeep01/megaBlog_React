@@ -1,7 +1,10 @@
-# megaBlog_React
+# Lafz Diary (repo: megaBlog_React)
 
-A personal/learning blog app (title in `index.html`/README: "Our Mini Media -
-Mr Kumar"). Users sign up, log in, and create/edit/delete rich-text blog posts
+A personal/learning blog app branded **Lafz Diary** ("lafz" = word), live at
+https://lafzdiary.vercel.app/ (formerly "Our Mini Media"). Branding lives in
+`index.html` (title, meta/OG tags, icon links), `Header.jsx`, `Footer.jsx`,
+`common/Logo.jsx` and `public/` (favicon.svg, favicon-16/32.png,
+apple-touch-icon.png, og-image.png). Users sign up, log in, and create/edit/delete rich-text blog posts
 with a featured image. Public (active) posts are visible on the home page to
 everyone; a logged-in user's own posts show under "All Posts". Built from the
 "Chai aur React" (Hitesh Choudhary) course project, then restructured into

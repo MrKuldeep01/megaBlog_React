@@ -1,6 +1,8 @@
-#  😎🚀 Our Mini Media - Mr Kumar <img src="https://raw.githubusercontent.com/MrKuldeep01/megaBlog_React/main/public/icon.svg" alt="Logo sample" width="50" height="50"> 
+# <img src="https://raw.githubusercontent.com/MrKuldeep01/megaBlog_React/main/public/favicon.svg" alt="Lafz Diary logo" width="40" height="40"> Lafz Diary
 
-Welcome to **Our Mini Media - Mr Kumar**, a comprehensive media management application developed to provide a smooth and efficient user experience. This project showcases a variety of functionalities aimed at creating, managing, and viewing posts, all wrapped up in a user-friendly interface.
+**Live:** https://lafzdiary.vercel.app/
+
+Welcome to **Lafz Diary** ("lafz" means "word" in Urdu/Hindi — a diary of words), a blogging application developed to provide a smooth and efficient user experience. This project showcases a variety of functionalities aimed at creating, managing, and viewing posts, all wrapped up in a user-friendly interface.
 
 ## Features
 

@@ -10,7 +10,7 @@ everyone; a logged-in user's own posts show under "All Posts". Built from the
 "Chai aur React" (Hitesh Choudhary) course project, then restructured into
 feature-based submodules (see below).
 
-Detailed component/data-flow reference: `docs/ARCHITECTURE.md`.
+Detailed component/data-flow reference: `docs/ARCHITECTURE.md`; flow diagrams: `docs/FLOW.md`.
 
 ## Tech stack
 
@@ -54,24 +54,39 @@ they are client-side.
 ```
 src/
   api/backend/          HTTP client for our API — one file per responsibility (SRP)
-    client.js           request() fetch wrapper: cookie, JSON/FormData, throws Error(message)
+    client.js           request() — single entry point; interceptor chains; GET dedupe
+    interceptors.js      default interceptors (JSON/FormData, ApiError, 401 event, dev timing)
+    errors.js            ApiError(.status, .message), isAbortError
+    authEvents.js        onUnauthorized(fn) — app-level "session expired" signal
+    dedupe.js            shares identical in-flight GETs, per-caller AbortSignal
     auth.service.js      AuthService — signup/login/logout/me
-    posts.service.js     PostsService — post CRUD (image goes with the post as multipart)
-    index.js             Barrel: { authService, postsService }
+    posts.service.js     PostsService — post CRUD + paginated lists
+    users.service.js     UsersService — public profile + posts, update profile, avatar upload/remove
+    index.js             Barrel: { client, request, interceptors, ApiError, isAbortError, onUnauthorized, authService, postsService, usersService }
+  api/cache/queryCache.js  generic query cache: memory + optional localStorage, invalidate/remove by key or prefix
+  api/queries/           query definitions (key + fetcher + cache policy) per domain, clearUserCache()
 
   components/
-    common/              Generic UI primitives: Button, Input, Select, Logo, Spinner, Container
-    layout/              Header, Footer, Logout (app chrome)
+    common/              Generic UI primitives: Button, Input, Select, Logo, Spinner, Container, Avatar ({ src, name, size: sm|md|lg, className })
+    layout/              Header (avatar -> /account when signed in), Footer (product-only), Logout (app chrome)
+    account/             AvatarUploader, ProfileForm, DeveloperCard (AccountPage pieces)
     auth/                LoginForm, SignupForm, AuthGuard (route protection)
-    posts/                PostCard, PostForm, RichTextEditor
+    posts/                PostCard, PostGrid, PostForm, RichTextEditor, PostActions, AuthorBadge,
+                          Comments, CommentForm, CommentItem, UserRepostsList
     index.js              Top-level barrel — re-exports every submodule's own index.js
 
   hooks/
     useAuthStatus.js      Wraps the (flat) auth selector — components never read state.status/state.userData directly
+    useQuery.js           cached, abortable data fetching (stale-while-revalidate)
+    useMutation.js        write calls with pending/error + cache invalidation
+    useLoadMore.js        appends the next cursor page into a useQuery list
+    useSession.js         signIn(user)/signOut(): Redux auth + user-scoped cache in one place
+    useUpdateAccount.js   mutation for profile/avatar calls: seeds user:me, invalidates users:* + post lists
 
   pages/                 One route-level component per route, wired in routes/router.jsx
     HomePage.jsx, PostPage.jsx, LoginPage.jsx, SignupPage.jsx,
-    AllPostsPage.jsx, AddPostPage.jsx, EditPostPage.jsx, AdminPage.jsx
+    AllPostsPage.jsx, AddPostPage.jsx, EditPostPage.jsx,
+    ProfilePage.jsx (/u/:id, public), AccountPage.jsx (/account, guarded; /admin redirects here)
 
   routes/
     router.jsx            createBrowserRouter route tree (extracted out of main.jsx)
@@ -82,6 +97,8 @@ src/
 
   utils/
     slug.js                 createSlug() — pure title -> slug helper
+    storage.js              namespaced ("lafz:") localStorage: JSON, TTL, versioned, never throws
+    emitter.js              createEmitter() — tiny pub/sub
 
   config/
     env.js                  Central config object reading import.meta.env.VITE_* vars
@@ -92,10 +109,10 @@ src/
 server/                  Express API, same layering (details: docs/ARCHITECTURE.md)
   config/env.js          only place that reads process.env
   db/connect.js          cached Mongoose connection (serverless-safe)
-  models/                User, Post (+ toPublic() = client shape)
-  services/              auth (bcrypt/JWT), posts (CRUD + ownership), storage (Cloudinary)
+  models/                User (+ toPublic() own shape, toProfile() public shape), Post (+ toPublic())
+  services/              auth (bcrypt/JWT), posts (CRUD + ownership), users (profiles, avatars), storage (Cloudinary)
   controllers/           thin req -> service -> JSON adapters
-  routes/                /api/auth, /api/posts
+  routes/                /api/auth, /api/posts, /api/users
   middleware/            attachUser/requireAuth, upload (multer), errorHandler
   utils/httpError.js     HttpError(status, message)
   app.js / index.js      Express app / local listener
@@ -113,9 +130,9 @@ etc.), so pages keep importing from `"../components"`.
   wrapped in `<AuthGuard>` (`src/components/auth/AuthGuard.jsx`), which
   redirects based on the `authentication` prop vs. auth status from
   `useAuthStatus()`.
-- **State management**: Redux Toolkit, one slice only (`auth`). No slice per
-  post/list — pages fetch posts directly via `postsService` in `useEffect`
-  and hold them in local `useState`. The store's root reducer *is* the auth
+- **State management**: Redux Toolkit, one slice only (`auth`). Server data
+  is not in Redux: pages read it with `useQuery(postQueries.x())` (see "Data
+  fetching" below). The store's root reducer *is* the auth
   reducer (state is flat: `state.status` / `state.userData`, not nested under
   `state.auth`) — this quirk is now isolated behind `useAuthStatus()` so
   components don't depend on it directly.
@@ -131,10 +148,20 @@ etc.), so pages keep importing from `"../components"`.
 - **Slugs**: unique per post and used in URLs (`/post/:slug`). `createSlug()`
   truncates to 12 chars, so collisions are likely — the server returns 409
   and `PostForm` shows the message.
-- **Auth bootstrap**: `App.jsx` calls `authService.getCurrentUser()` once on
-  mount and dispatches `login`/`logout` accordingly, showing a spinner until
-  it resolves. It no longer force-redirects logged-out visitors to `/login`
-  — public pages (Home, a post) must stay visible to guests.
+- **Data fetching**: services only describe endpoints; `useQuery` + the
+  query cache do caching. Cached data renders immediately and is refetched in
+  the background when older than the query's `staleTime` or invalidated.
+  Identical in-flight GETs share one request; requests abort on unmount/key
+  change and never update state after that. Persisted to localStorage (with
+  TTL): public post list, `user:me` profile summary, single posts (short TTL).
+  User-specific keys start with `user:`; `useSession().signOut()` clears them
+  (plus single posts). Mutations invalidate/seed keys (`invalidatePostLists()`,
+  `setQueryData()`). Never store tokens client-side.
+- **Auth bootstrap**: `App.jsx` reads `useQuery(authQueries.me())` (cached
+  profile shows instantly, `/auth/me` always revalidates) and mirrors it into
+  the Redux slice; it shows a spinner until Redux matches. It also listens to
+  `onUnauthorized` (any 401 from an authed call) and signs out. Public pages
+  stay visible to guests.
 - **Forms**: `react-hook-form` throughout. Custom `Input`/`Select` use
   `forwardRef` so RHF's `register` attaches directly.
 - **Rich text**: `RichTextEditor.jsx` wraps TinyMCE in an RHF `Controller`;
@@ -159,6 +186,29 @@ etc.), so pages keep importing from `"../components"`.
 - Config/env access goes through `src/config/env.js`, not raw
   `import.meta.env.*` in components.
 - Errors: the server throws `HttpError` and replies `{ message }`. On the
-  client, write calls (`login`, `createAccount`, `createPost`, `updatePost`)
-  throw so forms can show the message; read calls catch, log and return
-  `null`/`false`.
+  client every service method throws an `ApiError` (`.status`, `.message`;
+  status 0 = network). `useQuery`/`useMutation` expose it as `error`; aborts
+  are ignored.
+- New reads: add a service method that accepts `{ signal }`, then a query
+  definition in `src/api/queries/` (key, fetcher, `staleTime`, optional
+  `persist: { ttl }`). Put user-specific keys under `user:`. Persist only
+  small, non-sensitive data.
+- Lists: `GET /api/posts` and `/api/posts/mine` return summaries (no
+  `content`, has `excerpt`) and are cursor-paginated (`?limit=` default 20,
+  max 50, `?cursor=` -> `nextCursor`). Reuse `server/utils/pagination.js`.
+- Interactions: `PUT|DELETE /api/posts/:slug/like|repost`,
+  `GET|POST /api/posts/:slug/comments`, `DELETE .../comments/:commentId`,
+  `GET /api/users/:id/reposts` (`interactions.{routes,controller,service}.js`;
+  models `Like`, `Repost`, `Comment`; counters on Post, `$inc` only on a real
+  change). Post responses carry `author: { id, name, avatar }`, the three
+  counts and `likedByMe/repostedByMe` (one `$in` query per page via
+  `interactionsService.withViewerState`). On the client, change a post in
+  every cache entry with `updateCachedPost(postId, updater)`
+  (`api/queries/postCache.js`); `usePostReaction` / `useComments` build the
+  optimistic updates on it. Components: `PostActions`, `Comments`,
+  `AuthorBadge`, `UserRepostsList` (in `components/posts/`).
+- Profiles: `/api/users/:id` (+ `/posts`) are public; `PATCH /api/users/me`,
+  `PUT|DELETE /api/users/me/avatar` change the current user and return
+  `{ user }`. On the client run them through `useUpdateAccount()`, which writes
+  `user:me` (Redux follows via App.jsx) and invalidates `users:*` + post lists.
+  User avatars are `{ url, publicId }` in Mongo; clients only ever get the URL.

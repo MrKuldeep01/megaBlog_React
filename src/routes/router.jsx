@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Navigate } from "react-router-dom";
 import App from "../App";
 import { AuthGuard } from "../components/auth";
 import HomePage from "../pages/HomePage";
@@ -8,7 +8,8 @@ import SignupPage from "../pages/SignupPage";
 import AllPostsPage from "../pages/AllPostsPage";
 import AddPostPage from "../pages/AddPostPage";
 import EditPostPage from "../pages/EditPostPage";
-import AdminPage from "../pages/AdminPage";
+import AccountPage from "../pages/AccountPage";
+import ProfilePage from "../pages/ProfilePage";
 
 const router = createBrowserRouter([
   {
@@ -57,7 +58,16 @@ const router = createBrowserRouter([
         ),
       },
       { path: "/post/:slug", element: <PostPage /> },
-      { path: "/admin", element: <AdminPage /> },
+      { path: "/u/:id", element: <ProfilePage /> },
+      {
+        path: "/account",
+        element: (
+          <AuthGuard>
+            <AccountPage />
+          </AuthGuard>
+        ),
+      },
+      { path: "/admin", element: <Navigate to="/account" replace /> },
     ],
   },
 ]);

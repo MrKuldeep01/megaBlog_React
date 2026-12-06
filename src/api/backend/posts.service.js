@@ -11,59 +11,40 @@ function toFormData({ title, slug, content, status, image }) {
   return form;
 }
 
-// Owns post calls only (SRP). Image upload/cleanup happens on the server.
+const postPath = (slug) => `/posts/${encodeURIComponent(slug)}`;
+
+// Owns post calls only (SRP): describes endpoints, nothing else. Errors
+// propagate as ApiError; caching lives in src/api/queries + hooks/useQuery.
 export class PostsService {
-  // Throws so the form can show the reason (slug taken, image too big, ...).
   async createPost(data) {
     const { post } = await request("/posts", { method: "POST", body: toFormData(data) });
     return post;
   }
 
   async updatePost(slug, data) {
-    const { post } = await request(`/posts/${encodeURIComponent(slug)}`, { method: "PUT", body: toFormData(data) });
+    const { post } = await request(postPath(slug), { method: "PUT", body: toFormData(data) });
     return post;
   }
 
   async deletePost(slug) {
-    try {
-      await request(`/posts/${encodeURIComponent(slug)}`, { method: "DELETE" });
-      return true;
-    } catch (error) {
-      console.log("PostsService.deletePost failed:", error);
-      return false;
-    }
+    await request(postPath(slug), { method: "DELETE" });
+    return true;
   }
 
-  async getPost(slug) {
-    try {
-      const { post } = await request(`/posts/${encodeURIComponent(slug)}`);
-      return post;
-    } catch (error) {
-      console.log("PostsService.getPost failed:", error);
-      return false;
-    }
+  async getPost(slug, { signal } = {}) {
+    const { post } = await request(postPath(slug), { signal });
+    return post;
   }
 
-  // Public (active) posts.
-  async listPosts() {
-    try {
-      const { posts } = await request("/posts");
-      return posts;
-    } catch (error) {
-      console.log("PostsService.listPosts failed:", error);
-      return false;
-    }
+  // Public (active) posts, newest first: { posts, nextCursor }. Posts are
+  // summaries (no `content`, has `excerpt`).
+  listPosts({ cursor, limit, signal } = {}) {
+    return request("/posts", { params: { cursor, limit }, signal });
   }
 
-  // The logged-in user's posts, public and private.
-  async listMyPosts() {
-    try {
-      const { posts } = await request("/posts/mine");
-      return posts;
-    } catch (error) {
-      console.log("PostsService.listMyPosts failed:", error);
-      return false;
-    }
+  // The logged-in user's posts, public and private: { posts, nextCursor, total }.
+  listMyPosts({ cursor, limit, signal } = {}) {
+    return request("/posts/mine", { params: { cursor, limit }, signal });
   }
 }
 

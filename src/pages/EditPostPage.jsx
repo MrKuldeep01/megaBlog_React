@@ -1,32 +1,25 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Container, PostForm } from "../components";
-import { postsService } from "../api/backend";
+import { postQueries } from "../api/queries";
 import { useAuthStatus } from "../hooks/useAuthStatus";
+import { useQuery } from "../hooks/useQuery";
 
 const EditPostPage = () => {
-  const [post, setPost] = useState(null);
   const { slug } = useParams();
   const navigate = useNavigate();
   const { user } = useAuthStatus();
+  // Shares the cache entry with PostPage, so opening the editor is instant.
+  const { data: post, error } = useQuery({ ...postQueries.detail(slug), enabled: Boolean(slug) });
+  const isAuthor = Boolean(post && user && post.author?.id === user.id);
 
   useEffect(() => {
-    if (!slug) {
-      navigate("/");
-      return;
-    }
-    postsService
-      .getPost(slug)
-      .then((result) => {
-        if (!result) navigate("/");
-        // Only the author may edit (the server enforces this too).
-        else if (result.author !== user?.id) navigate(`/post/${result.slug}`);
-        else setPost(result);
-      })
-      .catch((err) => console.log("EditPostPage: failed to load post", err));
-  }, [slug, navigate, user?.id]);
+    if (!slug || error) navigate("/");
+    // Only the author may edit (the server enforces this too).
+    else if (post && !isAuthor) navigate(`/post/${post.slug}`);
+  }, [slug, error, post, isAuthor, navigate]);
 
-  if (!post) return null;
+  if (!post || !isAuthor) return null;
 
   return (
     <Container className="max-w-5xl">

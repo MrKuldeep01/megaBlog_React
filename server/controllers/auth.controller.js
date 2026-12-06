@@ -1,6 +1,7 @@
 import { authService } from "../services/index.js";
 import { AUTH_COOKIE } from "../middleware/auth.js";
 import config from "../config/env.js";
+import { setPrivateCache } from "../utils/cacheControl.js";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const cookieOptions = {
@@ -32,5 +33,6 @@ export function logout(_req, res) {
 
 export async function me(req, res) {
   const user = req.userId ? await authService.getUserById(req.userId) : null;
+  setPrivateCache(res);
   res.json({ user: user ? user.toPublic() : null });
 }

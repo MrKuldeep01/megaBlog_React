@@ -17,7 +17,7 @@ const Input = forwardRef(
           id={id}
           type={type}
           aria-invalid={!!error}
-          className={`w-full px-3 py-2 rounded-lg bg-white text-slate-900 placeholder:text-slate-400 border outline-none transition-colors duration-150 focus:ring-2 disabled:bg-slate-50 disabled:text-slate-400 ${
+          className={`w-full px-3 py-2 rounded-lg bg-white text-slate-900 placeholder:text-slate-400 border outline-none transition-colors duration-150 focus:ring-2 disabled:bg-slate-50 disabled:text-slate-400 read-only:bg-slate-50 read-only:text-slate-500 read-only:cursor-not-allowed ${
             error
               ? "border-red-300 focus:border-red-500 focus:ring-red-500/20"
               : "border-slate-300 focus:border-indigo-500 focus:ring-indigo-500/20"

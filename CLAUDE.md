@@ -196,12 +196,13 @@ etc.), so pages keep importing from `"../components"`.
 - Lists: `GET /api/posts` and `/api/posts/mine` return summaries (no
   `content`, has `excerpt`) and are cursor-paginated (`?limit=` default 20,
   max 50, `?cursor=` -> `nextCursor`). Reuse `server/utils/pagination.js`.
-- Interactions: `PUT|DELETE /api/posts/:slug/like|repost`,
+- Interactions: `PUT|DELETE /api/posts/:slug/like|repost|bookmark`,
   `GET|POST /api/posts/:slug/comments`, `DELETE .../comments/:commentId`,
-  `GET /api/users/:id/reposts` (`interactions.{routes,controller,service}.js`;
-  models `Like`, `Repost`, `Comment`; counters on Post, `$inc` only on a real
+  `GET /api/users/:id/reposts`, `GET /api/bookmarks` (the viewer's saved posts, page
+  `/saved`) (`interactions.{routes,controller,service}.js`; models `Like`,
+  `Repost`, `Bookmark` (private, no counter), `Comment`; counters on Post, `$inc` only on a real
   change). Post responses carry `author: { id, name, avatar }`, the three
-  counts and `likedByMe/repostedByMe` (one `$in` query per page via
+  counts and `likedByMe/repostedByMe/bookmarkedByMe` (one `$in` query per page via
   `interactionsService.withViewerState`). On the client, change a post in
   every cache entry with `updateCachedPost(postId, updater)`
   (`api/queries/postCache.js`); `usePostReaction` / `useComments` build the

@@ -71,7 +71,7 @@ flowchart LR
   R -->|post| INV[Invalidate post lists<br/>set posts:detail:slug] --> NAV[navigate to /post/slug]
 ```
 
-## 5. Like / repost (optimistic)
+## 5. Like / repost / bookmark (optimistic)
 
 ```mermaid
 sequenceDiagram
@@ -81,7 +81,7 @@ sequenceDiagram
   participant API as PUT|DELETE /api/posts/:slug/like
   B->>H: toggle()
   H->>PC: flip likedByMe, count +-1 in every cached copy
-  Note over PC: posts:detail, posts:list, user:posts, users:* lists
+  Note over PC: posts:detail, posts:list, user:posts, user:bookmarks, users:* lists
   H->>API: request
   alt success
     API-->>H: { liked, likesCount }
@@ -98,9 +98,10 @@ Comments work the same way (`useComments`). An added comment shows immediately a
 
 ```mermaid
 flowchart TD
-  H[Header: Home, All Posts, Add Post, Avatar / Login, Signup] --> HOME[/ HomePage<br/>public posts + load more/]
+  H[Header: Home, All Posts, Add Post, Saved, Avatar / Login, Signup] --> HOME[/ HomePage<br/>public posts + load more/]
   H --> ALL[/all-posts<br/>your posts/]
   H --> ADD[/add-post/]
+  H --> SAVED[/saved<br/>bookmarked posts/]
   H --> ACC[/account<br/>profile form, avatar, logout, developer card/]
   HOME --> POST[/post/:slug<br/>content, actions, comments/]
   POST --> EDIT[/edit-post/:slug<br/>author only/]

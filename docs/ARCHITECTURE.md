@@ -122,6 +122,8 @@ Auth is a JWT in an httpOnly `token` cookie (7 days, `SameSite=Lax`,
 | DELETE | `/api/users/me/avatar` | required | clears avatar, deletes the Cloudinary image → `{ user }` |
 | PUT / DELETE | `/api/posts/:slug/like` | required | idempotent → `{ liked, likesCount }`; active posts only (private: 404 non-author, 403 author) |
 | PUT / DELETE | `/api/posts/:slug/repost` | required | idempotent → `{ reposted, repostsCount }`; same rules |
+| PUT / DELETE | `/api/posts/:slug/bookmark` | required | private save, idempotent → `{ bookmarked }` (no count); same rules |
+| GET | `/api/bookmarks?limit&cursor` | required | the viewer's saved active posts, newest first → `{ posts, nextCursor }` |
 | GET | `/api/posts/:slug/comments?limit&cursor` | optional | newest first → `{ comments: [{ id, text, author, createdAt, canDelete }], nextCursor }` |
 | POST | `/api/posts/:slug/comments` | required | `{ text }` (plain, trimmed, 1–1000) → 201 `{ comment, commentsCount }` |
 | DELETE | `/api/posts/:slug/comments/:commentId` | comment or post author | → `{ commentsCount }`; 403 otherwise |
@@ -131,12 +133,13 @@ Public shapes: user `{ id, name, email, avatar, bio, createdAt }` (own; profile
 shape omits `email`; `avatar` is a URL or `null`); post `{ id, slug,
 title, excerpt, content, status, author, image, createdAt, updatedAt }`
 (`image` is a URL or `null`) plus `likesCount, commentsCount, repostsCount,
-likedByMe, repostedByMe`; `author` is `{ id, name, avatar }` (populated with
+likedByMe, repostedByMe, bookmarkedByMe`; `author` is `{ id, name, avatar }` (populated with
 `AUTHOR_POPULATE` = `name avatar.url`, `server/utils/author.js`). List
 endpoints send summaries: the same shape without `content`.
 
 **Interactions** (`server/services/interactions.service.js`, routes in
-`interactions.routes.js` mounted at the `/api` root): `Like` and `Repost`
+`interactions.routes.js` mounted at the `/api` root): `Like`, `Repost` and
+`Bookmark` (private: no Post counter)
 (`{ post, user }`, shared `reaction.schema.js`, unique `{ post, user }` +
 `{ user, createdAt: -1 }`), `Comment` (`{ post, author, text }`,
 `{ post, createdAt: -1, _id: -1 }`). Post keeps denormalized
@@ -144,9 +147,9 @@ endpoints send summaries: the same shape without `content`.
 key 11000 as "already there", or `deleteOne`; the counter is `$inc`ed only
 when a doc was really created/deleted, and decrements are guarded with
 `{ counter: { $gt: 0 } }`. `withViewerState(posts, viewerId)` adds
-`likedByMe`/`repostedByMe` with one `distinct` + `$in` query per collection
-per page (guests: false). Deleting a post deletes its likes, reposts and
-comments.
+`likedByMe`/`repostedByMe`/`bookmarkedByMe` with one `distinct` + `$in` query per collection
+per page (guests: false). Deleting a post deletes its likes, reposts,
+bookmarks and comments.
 
 **Pagination**: `limit` defaults to 20 (max 50); pass the previous
 `nextCursor` as `cursor` (`null` = last page). Bad cursor → 400.

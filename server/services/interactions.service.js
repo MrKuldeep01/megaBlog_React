@@ -1,14 +1,16 @@
 import mongoose from "mongoose";
-import { Post, POST_STATUS, Like, Repost, Comment, COMMENT_LIMITS } from "../models/index.js";
+import { Post, POST_STATUS, Like, Repost, Bookmark, Comment, COMMENT_LIMITS } from "../models/index.js";
 import postsService from "./posts.service.js";
 import HttpError from "../utils/httpError.js";
 import { paginate } from "../utils/pagination.js";
 import { AUTHOR_POPULATE, authorIdOf } from "../utils/author.js";
 
-// One-per-user reactions: which collection and which Post counter they drive.
+// One-per-user reactions: which collection and which Post counter they drive
+// (bookmarks are private, so they have no public counter).
 const REACTIONS = {
   like: { Model: Like, counter: "likesCount" },
   repost: { Model: Repost, counter: "repostsCount" },
+  bookmark: { Model: Bookmark, counter: null },
 };
 
 const isObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
@@ -59,30 +61,37 @@ function parseCommentText(text) {
 const canDeleteComment = (commentAuthorId, viewerId, postAuthorId) =>
   Boolean(viewerId) && (viewerId === commentAuthorId || viewerId === postAuthorId);
 
-// Likes, reposts, comments and per-viewer state (SRP). Visibility rules come
+// Likes, reposts, bookmarks, comments and per-viewer state (SRP). Visibility rules come
 // from postsService; counters on Post change only when a doc really changed.
 class InteractionsService {
-  // kind: "like" | "repost"; on: true = add, false = remove. Idempotent.
-  // -> { active, count }
+  // kind: "like" | "repost" | "bookmark"; on: true = add, false = remove.
+  // Idempotent. -> { active, count } (count is null for bookmarks)
   async toggle(kind, slug, userId, on) {
     const { Model, counter } = REACTIONS[kind];
     const post = await this.#getInteractive(slug, userId);
     const doc = { post: post._id, user: userId };
     const changed = on ? await createOnce(Model, doc) : (await Model.deleteOne(doc)).deletedCount > 0;
+    if (!counter) return { active: on, count: null };
     const count = changed ? await bumpCounter(post._id, counter, on ? 1 : -1) : await readCounter(post._id, counter);
     return { active: on, count };
   }
 
-  // Adds likedByMe / repostedByMe to already-shaped posts ({ id, ... }).
-  // One $in query per collection for the whole page; guests get false.
+  // Adds likedByMe / repostedByMe / bookmarkedByMe to already-shaped posts
+  // ({ id, ... }). One $in query per collection for the whole page; guests get false.
   async withViewerState(posts, viewerId) {
-    if (!viewerId || !posts.length) return posts.map((post) => ({ ...post, likedByMe: false, repostedByMe: false }));
+    if (!viewerId || !posts.length) {
+      return posts.map((post) => ({ ...post, likedByMe: false, repostedByMe: false, bookmarkedByMe: false }));
+    }
     const ids = posts.map((post) => post.id);
-    const [liked, reposted] = await Promise.all([
-      reactedPostIds(Like, viewerId, ids),
-      reactedPostIds(Repost, viewerId, ids),
-    ]);
-    return posts.map((post) => ({ ...post, likedByMe: liked.has(post.id), repostedByMe: reposted.has(post.id) }));
+    const [liked, reposted, bookmarked] = await Promise.all(
+      [Like, Repost, Bookmark].map((Model) => reactedPostIds(Model, viewerId, ids))
+    );
+    return posts.map((post) => ({
+      ...post,
+      likedByMe: liked.has(post.id),
+      repostedByMe: reposted.has(post.id),
+      bookmarkedByMe: bookmarked.has(post.id),
+    }));
   }
 
   // -> { comments, nextCursor }, newest first.
@@ -126,16 +135,27 @@ class InteractionsService {
   }
 
   // Active posts reposted by userId, newest repost first -> { posts, nextCursor }.
-  // A page can hold fewer items than `limit` when reposted posts went private.
   async listUserReposts(userId, viewerId, page) {
     if (!isObjectId(userId)) throw new HttpError(404, "User not found");
-    const { items, nextCursor } = await paginate(Repost, { user: userId }, { ...page, select: "post createdAt" });
-    const posts = await Post.find({ _id: { $in: items.map((repost) => repost.post) }, status: POST_STATUS.ACTIVE })
+    return this.#listReactedPosts(Repost, userId, viewerId, page);
+  }
+
+  // The signed-in user's bookmarks, newest first -> { posts, nextCursor }.
+  async listBookmarks(userId, page) {
+    return this.#listReactedPosts(Bookmark, userId, userId, page);
+  }
+
+  // Active posts a user reacted to (Model = Repost | Bookmark), newest reaction
+  // first, as summaries with viewer state. A page can hold fewer items than
+  // `limit` when some of those posts went private or were deleted.
+  async #listReactedPosts(Model, userId, viewerId, page) {
+    const { items, nextCursor } = await paginate(Model, { user: userId }, { ...page, select: "post createdAt" });
+    const posts = await Post.find({ _id: { $in: items.map((item) => item.post) }, status: POST_STATUS.ACTIVE })
       .select("-content")
       .populate(AUTHOR_POPULATE);
     const byId = new Map(posts.map((post) => [post.id, post]));
     const ordered = items
-      .map((repost) => byId.get(String(repost.post)))
+      .map((item) => byId.get(String(item.post)))
       .filter(Boolean)
       .map((post) => post.toSummary());
     return { posts: await this.withViewerState(ordered, viewerId), nextCursor };
@@ -146,7 +166,7 @@ class InteractionsService {
   async #getInteractive(slug, userId) {
     const post = await postsService.getVisibleRef(slug, userId);
     if (post.status !== POST_STATUS.ACTIVE) {
-      throw new HttpError(403, "Only public posts can be liked, reposted or commented on");
+      throw new HttpError(403, "Only public posts can be liked, reposted, saved or commented on");
     }
     return post;
   }

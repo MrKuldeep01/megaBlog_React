@@ -10,6 +10,9 @@ router.put("/posts/:slug/like", requireAuth, interactions.like);
 router.delete("/posts/:slug/like", requireAuth, interactions.unlike);
 router.put("/posts/:slug/repost", requireAuth, interactions.repost);
 router.delete("/posts/:slug/repost", requireAuth, interactions.unrepost);
+router.put("/posts/:slug/bookmark", requireAuth, interactions.bookmark);
+router.delete("/posts/:slug/bookmark", requireAuth, interactions.unbookmark);
+router.get("/bookmarks", requireAuth, interactions.listBookmarks);
 
 router.get("/posts/:slug/comments", interactions.listComments);
 router.post("/posts/:slug/comments", requireAuth, interactions.addComment);

@@ -1,9 +1,8 @@
-import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useDispatch } from "react-redux";
 import { useForm } from "react-hook-form";
 import { authService } from "../../api/backend";
-import { login as authLogin } from "../../store/slices/authSlice";
+import { useSession } from "../../hooks/useSession";
+import { useMutation } from "../../hooks/useMutation";
 import { Button, Input, Logo } from "../common";
 
 const EMAIL_PATTERN =
@@ -11,29 +10,20 @@ const EMAIL_PATTERN =
 
 const LoginForm = () => {
   const navigate = useNavigate();
-  const dispatch = useDispatch();
   const {
     register,
     handleSubmit,
     formState: { isSubmitting },
   } = useForm();
-  const [error, setError] = useState("");
-
-  const submitHandler = async (data) => {
-    setError("");
-    try {
-      const session = await authService.login(data);
-      if (session) {
-        const userData = await authService.getCurrentUser();
-        if (userData) {
-          dispatch(authLogin({ userData }));
-          navigate("/");
-        }
-      }
-    } catch (error) {
-      setError(error.message);
-    }
-  };
+  const { signIn } = useSession();
+  // The response already carries the user: no extra /auth/me round trip.
+  const { mutate: submitHandler, error: submitError } = useMutation((data) => authService.login(data), {
+    onSuccess: (user) => {
+      signIn(user);
+      navigate("/");
+    },
+  });
+  const error = submitError?.message;
 
   return (
     <div className="flex items-center justify-center w-full py-10">

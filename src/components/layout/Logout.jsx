@@ -1,24 +1,22 @@
-import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { authService } from "../../api/backend";
-import { logout } from "../../store/slices/authSlice";
+import { useSession } from "../../hooks/useSession";
+import { useMutation } from "../../hooks/useMutation";
 import Button from "../common/Button";
 
 const Logout = ({ className = "" }) => {
-  const dispatch = useDispatch();
   const navigate = useNavigate();
-
-  const logoutHandler = () => {
-    authService.logout().then((result) => {
-      if (result === true) {
-        dispatch(logout());
-        navigate("/login");
-      }
-    });
-  };
+  const { signOut } = useSession();
+  // signOut() also clears every user-scoped cache entry.
+  const { mutate: logoutHandler, isPending } = useMutation(() => authService.logout(), {
+    onSuccess: () => {
+      signOut();
+      navigate("/login");
+    },
+  });
 
   return (
-    <Button variant="outline" onClick={logoutHandler} className={className} title="Logout">
+    <Button variant="outline" onClick={() => logoutHandler()} className={className} title="Logout" disabled={isPending}>
       <i className="ri-logout-box-r-line"></i>
       Logout
     </Button>

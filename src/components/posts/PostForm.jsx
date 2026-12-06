@@ -4,6 +4,9 @@ import { useNavigate } from "react-router-dom";
 import { Input, Button } from "../common";
 import RichTextEditor from "./RichTextEditor";
 import { postsService } from "../../api/backend";
+import { queryCache } from "../../api/cache";
+import { postKeys, postQueries, invalidatePostLists, setQueryData } from "../../api/queries";
+import { useMutation } from "../../hooks/useMutation";
 import { createSlug } from "../../utils/slug";
 
 const STATUS_OPTIONS = [
@@ -15,7 +18,20 @@ const PostForm = ({ post }) => {
   const navigate = useNavigate();
   const imageInputId = useId();
   const existingImage = post?.image;
-  const [submitError, setSubmitError] = useState("");
+
+  // The server uploads the image and removes the replaced one. On success the
+  // saved post seeds the detail cache, so the post page opens without a fetch.
+  const { mutate: savePost, error: submitError } = useMutation(
+    (data) => (post ? postsService.updatePost(post.slug, data) : postsService.createPost(data)),
+    {
+      onSuccess: (saved) => {
+        if (post && post.slug !== saved.slug) queryCache.remove(postKeys.detail(post.slug));
+        setQueryData(postQueries.detail(saved.slug), saved);
+        invalidatePostLists();
+        navigate(`/post/${saved.slug}`);
+      },
+    }
+  );
 
   const {
     register,
@@ -65,21 +81,10 @@ const PostForm = ({ post }) => {
     return () => subscription.unsubscribe();
   }, [watch, setValue, isSlugCustom]);
 
-  // The server uploads the image and removes the replaced one.
-  const submitHandler = async (data) => {
-    setSubmitError("");
-    try {
-      const saved = post ? await postsService.updatePost(post.slug, data) : await postsService.createPost(data);
-      navigate(`/post/${saved.slug}`);
-    } catch (error) {
-      setSubmitError(error.message);
-    }
-  };
-
   const previewImage = localPreview || existingImage;
 
   return (
-    <form onSubmit={handleSubmit(submitHandler)} className="w-full flex flex-col gap-6">
+    <form onSubmit={handleSubmit(savePost)} className="w-full flex flex-col gap-6">
       <Input
         label="Title"
         placeholder="Give your post a title"
@@ -159,7 +164,7 @@ const PostForm = ({ post }) => {
           </div>
 
           {submitError && (
-            <p className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{submitError}</p>
+            <p className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{submitError.message}</p>
           )}
 
           <Button

@@ -1,35 +1,29 @@
-import { useEffect, useState } from "react";
-import { Container, PostCard } from "../components";
+import { Container, PostGrid } from "../components";
 import { postsService } from "../api/backend";
+import { postQueries } from "../api/queries";
+import { useQuery } from "../hooks/useQuery";
+import { useLoadMore } from "../hooks/useLoadMore";
+
+const fetchPage = (cursor, options) => postsService.listMyPosts({ cursor, ...options });
 
 const AllPostsPage = () => {
-  const [posts, setPosts] = useState([]);
-
-  useEffect(() => {
-    // Server returns only this user's posts, public and private.
-    postsService
-      .listMyPosts()
-      .then((result) => result && setPosts(result))
-      .catch((err) => console.log("AllPostsPage: failed to load posts", err));
-  }, []);
+  // Server returns only this user's posts, public and private.
+  const { data, error, isLoading, mutate } = useQuery(postQueries.mine());
+  const { hasMore, loadMore, isLoadingMore } = useLoadMore({ data, mutate, fetchPage, itemsKey: "posts" });
 
   return (
     <Container>
       <h1 className="text-2xl font-semibold text-slate-900 mb-6">Your posts</h1>
-      <div className="flex flex-wrap gap-4">
-        {posts.length > 0 ? (
-          posts.map((post) => (
-            <div className="w-full sm:w-[calc(50%-0.5rem)] md:w-[calc(33.333%-0.7rem)] lg:w-[calc(25%-0.75rem)]" key={post.id}>
-              <PostCard {...post} />
-            </div>
-          ))
-        ) : (
-          <div className="w-full py-20 text-center text-slate-500">
-            <p className="text-lg font-medium text-slate-700">No posts yet</p>
-            <p className="mt-1 text-sm">Create your first post to see it here.</p>
-          </div>
-        )}
-      </div>
+      {error && !data && <p className="mb-4 text-sm text-red-600">{error.message}</p>}
+      <PostGrid
+        posts={data?.posts}
+        isLoading={isLoading}
+        emptyTitle="No posts yet"
+        emptyHint="Create your first post to see it here."
+        hasMore={hasMore}
+        onLoadMore={loadMore}
+        isLoadingMore={isLoadingMore}
+      />
     </Container>
   );
 };

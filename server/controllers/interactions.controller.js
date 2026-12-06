@@ -3,14 +3,16 @@ import { parsePageQuery } from "../utils/pagination.js";
 import { setPrivateCache } from "../utils/cacheControl.js";
 
 // Builds PUT/DELETE handlers for a reaction: (kind, on, response keys).
+// Reactions without a public counter (bookmark) reply with the flag only.
 const reaction = (kind, on, [flagKey, countKey]) =>
   async function toggleReaction(req, res) {
     const { active, count } = await interactionsService.toggle(kind, req.params.slug, req.userId, on);
-    res.json({ [flagKey]: active, [countKey]: count });
+    res.json(countKey ? { [flagKey]: active, [countKey]: count } : { [flagKey]: active });
   };
 
 const LIKE_KEYS = ["liked", "likesCount"];
 const REPOST_KEYS = ["reposted", "repostsCount"];
+const BOOKMARK_KEYS = ["bookmarked"];
 
 // PUT|DELETE /posts/:slug/like -> { liked, likesCount }
 export const like = reaction("like", true, LIKE_KEYS);
@@ -19,6 +21,17 @@ export const unlike = reaction("like", false, LIKE_KEYS);
 // PUT|DELETE /posts/:slug/repost -> { reposted, repostsCount }
 export const repost = reaction("repost", true, REPOST_KEYS);
 export const unrepost = reaction("repost", false, REPOST_KEYS);
+
+// PUT|DELETE /posts/:slug/bookmark -> { bookmarked }
+export const bookmark = reaction("bookmark", true, BOOKMARK_KEYS);
+export const unbookmark = reaction("bookmark", false, BOOKMARK_KEYS);
+
+// GET /bookmarks?limit=&cursor= -> { posts (summaries), nextCursor }
+export async function listBookmarks(req, res) {
+  const result = await interactionsService.listBookmarks(req.userId, parsePageQuery(req.query));
+  setPrivateCache(res);
+  res.json(result);
+}
 
 // GET /posts/:slug/comments?limit=&cursor= -> { comments, nextCursor }
 export async function listComments(req, res) {

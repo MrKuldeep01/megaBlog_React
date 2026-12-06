@@ -6,6 +6,7 @@ import PostPage from "../pages/PostPage";
 import LoginPage from "../pages/LoginPage";
 import SignupPage from "../pages/SignupPage";
 import AllPostsPage from "../pages/AllPostsPage";
+import SavedPage from "../pages/SavedPage";
 import AddPostPage from "../pages/AddPostPage";
 import EditPostPage from "../pages/EditPostPage";
 import AccountPage from "../pages/AccountPage";
@@ -38,6 +39,14 @@ const router = createBrowserRouter([
         element: (
           <AuthGuard>
             <AllPostsPage />
+          </AuthGuard>
+        ),
+      },
+      {
+        path: "/saved",
+        element: (
+          <AuthGuard>
+            <SavedPage />
           </AuthGuard>
         ),
       },

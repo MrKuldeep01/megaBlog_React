@@ -1,4 +1,4 @@
-import { Post, POST_STATUS, Like, Repost, Comment } from "../models/index.js";
+import { Post, POST_STATUS, Like, Repost, Bookmark, Comment } from "../models/index.js";
 import storageService from "./storage.service.js";
 import HttpError from "../utils/httpError.js";
 import { paginate } from "../utils/pagination.js";
@@ -72,7 +72,7 @@ class PostsService {
     const post = await this.#getOwned(slug, userId);
     await post.deleteOne();
     // Cascade: a deleted post takes its interactions with it.
-    await Promise.all([Like, Repost, Comment].map((Model) => Model.deleteMany({ post: post._id })));
+    await Promise.all([Like, Repost, Bookmark, Comment].map((Model) => Model.deleteMany({ post: post._id })));
     await storageService.deleteFile(post.image?.publicId);
   }
 

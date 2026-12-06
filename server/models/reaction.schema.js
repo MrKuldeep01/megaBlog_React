@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-// Shared shape for one-per-user reactions on a post (Like, Repost).
+// Shared shape for one-per-user reactions on a post (Like, Repost, Bookmark).
 // The unique { post, user } index is what makes toggles idempotent and
 // race-safe; { user, createdAt } serves "this user's reactions, newest first".
 export function createReactionSchema() {

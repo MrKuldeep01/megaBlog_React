@@ -20,19 +20,31 @@ const REACTIONS = {
     replyFlag: "reposted",
     add: (slug) => interactionsService.repost(slug),
     remove: (slug) => interactionsService.unrepost(slug),
+    // A repost changes the viewer's own reposts list.
+    staleKey: (user) => interactionKeys.repostsBy(user.id),
+  },
+  // Private: no public counter, only the flag.
+  bookmark: {
+    flag: "bookmarkedByMe",
+    count: null,
+    replyFlag: "bookmarked",
+    add: (slug) => interactionsService.bookmark(slug),
+    remove: (slug) => interactionsService.unbookmark(slug),
+    staleKey: () => interactionKeys.bookmarks,
   },
 };
 
-// Optimistic flag + count change, as a relative updater so it composes with
-// other updates and is undone by applying it with the opposite `on`.
+// Optimistic flag (+ count, when the reaction has one) change, as a relative
+// updater so it composes with other updates and is undone by applying it with
+// the opposite `on`.
 const shift = ({ flag, count }, on) => (post) => ({
   ...post,
   [flag]: on,
-  [count]: Math.max(0, (post[count] ?? 0) + (on ? 1 : -1)),
+  ...(count && { [count]: Math.max(0, (post[count] ?? 0) + (on ? 1 : -1)) }),
 });
 
 /**
- * Like/repost toggle with optimistic updates across every cached copy of the
+ * Like/repost/bookmark toggle with optimistic updates across every cached copy of the
  * post (updateCachedPost): flip now, reconcile with the server's count on
  * success, roll back on error. Guests are sent to /login.
  * -> { active, count, toggle, isPending, error, disabled }
@@ -46,13 +58,12 @@ export function usePostReaction(post, kind) {
   const { mutate, isPending, error } = useMutation(
     ({ on }) => (on ? config.add : config.remove)(post.slug),
     {
-      // A repost changes the viewer's own reposts list.
-      invalidate: kind === "repost" && user ? [interactionKeys.repostsBy(user.id)] : [],
+      invalidate: config.staleKey && user ? [config.staleKey(user)] : [],
       onSuccess: (reply) =>
         updateCachedPost(post.id, (cached) => ({
           ...cached,
           [config.flag]: reply[config.replyFlag],
-          [config.count]: reply[config.count],
+          ...(config.count && { [config.count]: reply[config.count] }),
         })),
       onError: (_error, { on }) => updateCachedPost(post.id, shift(config, !on)),
     }
@@ -75,7 +86,7 @@ export function usePostReaction(post, kind) {
 
   return {
     active: Boolean(post[config.flag]),
-    count: post[config.count] ?? 0,
+    count: config.count ? post[config.count] ?? 0 : null,
     toggle,
     isPending,
     error,

@@ -11,16 +11,14 @@ function Footer() {
   return (
     <footer className="w-full border-t border-slate-200 bg-slate-50">
       <Container>
-        <div className="py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-500">
-          <Link to="/" className="flex items-center gap-3">
-            <Logo className="w-8 h-8" />
-            <div className="leading-tight">
-              <p className="font-semibold text-slate-800">Lafz Diary</p>
-              <p className="text-xs">A diary of words</p>
-            </div>
+        <div className="py-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-slate-500">
+          <Link to="/" className="flex items-center gap-2">
+            <Logo className="w-6 h-6" />
+            <span className="font-semibold text-slate-700">Lafz Diary</span>
+            <span className="hidden sm:inline text-slate-400">· A diary of words</span>
           </Link>
 
-          <nav className="flex items-center gap-5">
+          <nav className="flex items-center gap-4">
             {LINKS.map((link) => (
               <Link key={link.url} to={link.url} className="hover:text-indigo-600 transition-colors">
                 {link.name}
@@ -28,7 +26,7 @@ function Footer() {
             ))}
           </nav>
 
-          <p className="text-xs">&copy; {new Date().getFullYear()} Lafz Diary</p>
+          <p>&copy; {new Date().getFullYear()} Lafz Diary</p>
         </div>
       </Container>
     </footer>

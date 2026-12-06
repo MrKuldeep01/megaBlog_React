@@ -20,6 +20,7 @@ const Header = () => {
     { name: "Signup", url: "/signup", icon: "ri-user-add-line", isActive: !isAuthenticated },
     { name: "All Posts", url: "/all-posts", icon: "ri-gallery-view-2", isActive: isAuthenticated },
     { name: "Add Post", url: "/add-post", icon: "ri-sticky-note-add-line", isActive: isAuthenticated },
+    { name: "Saved", url: "/saved", icon: "ri-bookmark-line", isActive: isAuthenticated },
   ].filter((item) => item.isActive);
 
   const renderLinks = (onClick) =>

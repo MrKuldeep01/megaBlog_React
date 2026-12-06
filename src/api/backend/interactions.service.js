@@ -2,7 +2,7 @@ import { request } from "./client";
 
 const postPath = (slug) => `/posts/${encodeURIComponent(slug)}`;
 
-// Likes, reposts and comments (SRP): describes endpoints only. Optimistic
+// Likes, reposts, bookmarks and comments (SRP): describes endpoints only. Optimistic
 // cache updates live in hooks/usePostReaction + hooks/useComments.
 export class InteractionsService {
   // -> { liked, likesCount }
@@ -21,6 +21,20 @@ export class InteractionsService {
 
   unrepost(slug) {
     return request(`${postPath(slug)}/repost`, { method: "DELETE" });
+  }
+
+  // -> { bookmarked } (private, no count)
+  bookmark(slug) {
+    return request(`${postPath(slug)}/bookmark`, { method: "PUT" });
+  }
+
+  unbookmark(slug) {
+    return request(`${postPath(slug)}/bookmark`, { method: "DELETE" });
+  }
+
+  // The signed-in user's saved posts, newest first -> { posts, nextCursor }
+  listBookmarks({ cursor, limit, signal } = {}) {
+    return request("/bookmarks", { params: { cursor, limit }, signal });
   }
 
   // Newest first -> { comments: [{ id, text, author, createdAt, canDelete }], nextCursor }

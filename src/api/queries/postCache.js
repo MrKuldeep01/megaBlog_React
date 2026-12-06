@@ -1,10 +1,12 @@
 import { queryCache } from "../cache";
 import { postKeys } from "./posts.queries";
+import { interactionKeys } from "./interactions.queries";
 
 // Every cache entry that can hold a copy of a post: single posts
 // ({ id, ... }) and lists ({ posts: [...] }) — the public feed, "my posts",
-// and per-user lists under "users:" (users:posts:<id>, users:reposts:<id>).
-const POST_CONTAINER_PATTERNS = [postKeys.details, postKeys.list, postKeys.mine, "users:"];
+// per-user lists under "users:" (users:posts:<id>, users:reposts:<id>) and
+// the viewer's saved posts.
+const POST_CONTAINER_PATTERNS = [postKeys.details, postKeys.list, postKeys.mine, "users:", interactionKeys.bookmarks];
 
 function patchEntry(data, postId, updater) {
   if (!data) return data;

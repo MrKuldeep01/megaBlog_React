@@ -54,13 +54,11 @@ const PostForm = ({ post }) => {
   const selectedFile = watch("image")?.[0];
   const [localPreview, setLocalPreview] = useState(null);
 
-  // Slug auto-follows the title until the user edits it directly — an
-  // existing post whose slug was already customized (doesn't match what
-  // auto-derivation from its title would produce) starts "locked" so an
-  // incidental title edit doesn't silently clobber it.
-  const [isSlugCustom, setIsSlugCustom] = useState(
-    () => !!post && post.slug !== createSlug(post.title)
-  );
+  // The slug is the post's URL: fixed once published (read-only when editing,
+  // and the server ignores slug changes). On a new post it auto-follows the
+  // title until the user edits it directly.
+  const isEdit = Boolean(post);
+  const [isSlugCustom, setIsSlugCustom] = useState(false);
 
   useEffect(() => {
     if (!selectedFile) {
@@ -74,12 +72,12 @@ const PostForm = ({ post }) => {
 
   useEffect(() => {
     const subscription = watch((value, { name }) => {
-      if (name === "title" && !isSlugCustom) {
+      if (name === "title" && !isEdit && !isSlugCustom) {
         setValue("slug", createSlug(value.title), { shouldValidate: true });
       }
     });
     return () => subscription.unsubscribe();
-  }, [watch, setValue, isSlugCustom]);
+  }, [watch, setValue, isEdit, isSlugCustom]);
 
   const previewImage = localPreview || existingImage;
 
@@ -97,13 +95,23 @@ const PostForm = ({ post }) => {
         <div className="lg:col-span-2 flex flex-col gap-4">
           <Input
             label="Slug"
-            hint={!errors.slug && "Auto-generated from the title — edit it if you want a custom URL"}
+            hint={
+              !errors.slug &&
+              (isEdit
+                ? "The URL can't be changed after publishing"
+                : "Auto-generated from the title — edit it if you want a custom URL")
+            }
             error={errors.slug?.message}
+            readOnly={isEdit}
             {...register("slug", { required: "Slug is required" })}
-            onInput={(e) => {
-              setIsSlugCustom(true);
-              setValue("slug", createSlug(e.currentTarget.value), { shouldValidate: true });
-            }}
+            onInput={
+              isEdit
+                ? undefined
+                : (e) => {
+                    setIsSlugCustom(true);
+                    setValue("slug", createSlug(e.currentTarget.value), { shouldValidate: true });
+                  }
+            }
           />
           <RichTextEditor label="Content" name="content" control={control} defaultValue={getValues("content")} />
         </div>

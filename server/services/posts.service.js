@@ -48,12 +48,9 @@ class PostsService {
     return post.populate(AUTHOR_POPULATE);
   }
 
-  async update(slug, { title, slug: newSlug, content, status }, file, userId) {
+  // The slug is the post's permanent URL: a `slug` in the body is ignored.
+  async update(slug, { title, content, status }, file, userId) {
     const post = await this.#getOwned(slug, userId);
-    if (newSlug && newSlug !== post.slug) {
-      await this.#assertSlugFree(newSlug);
-      post.slug = newSlug;
-    }
     if (title !== undefined) post.title = title;
     if (content !== undefined) post.content = content;
     if (status !== undefined) post.status = status;

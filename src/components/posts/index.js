@@ -6,3 +6,4 @@ export { default as AuthorBadge } from "./AuthorBadge";
 export { default as PostActions } from "./PostActions";
 export { default as Comments } from "./Comments";
 export { default as UserRepostsList } from "./UserRepostsList";
+export { default as SavedPostsList } from "./SavedPostsList";

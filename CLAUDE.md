@@ -198,8 +198,8 @@ etc.), so pages keep importing from `"../components"`.
   max 50, `?cursor=` -> `nextCursor`). Reuse `server/utils/pagination.js`.
 - Interactions: `PUT|DELETE /api/posts/:slug/like|repost|bookmark`,
   `GET|POST /api/posts/:slug/comments`, `DELETE .../comments/:commentId`,
-  `GET /api/users/:id/reposts`, `GET /api/bookmarks` (the viewer's saved posts, page
-  `/saved`) (`interactions.{routes,controller,service}.js`; models `Like`,
+  `GET /api/users/:id/reposts`, `GET /api/bookmarks` (the viewer's saved posts: private
+  "Saved" tab on their own profile, `SavedPostsList`) (`interactions.{routes,controller,service}.js`; models `Like`,
   `Repost`, `Bookmark` (private, no counter), `Comment`; counters on Post, `$inc` only on a real
   change). Post responses carry `author: { id, name, avatar }`, the three
   counts and `likedByMe/repostedByMe/bookmarkedByMe` (one `$in` query per page via

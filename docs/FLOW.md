@@ -98,14 +98,13 @@ Comments work the same way (`useComments`). An added comment shows immediately a
 
 ```mermaid
 flowchart TD
-  H[Header: Home, All Posts, Add Post, Saved, Avatar / Login, Signup] --> HOME[/ HomePage<br/>public posts + load more/]
+  H[Header: Home, All Posts, Add Post, Avatar / Login, Signup] --> HOME[/ HomePage<br/>public posts + load more/]
   H --> ALL[/all-posts<br/>your posts/]
   H --> ADD[/add-post/]
-  H --> SAVED[/saved<br/>bookmarked posts/]
   H --> ACC[/account<br/>profile form, avatar, logout, developer card/]
   HOME --> POST[/post/:slug<br/>content, actions, comments/]
   POST --> EDIT[/edit-post/:slug<br/>author only/]
-  POST --> PROF[/u/:id<br/>Posts / Reposts tabs/]
+  POST --> PROF[/u/:id<br/>Posts / Reposts tabs<br/>+ private Saved tab on own profile/]
   ACC --> PROF
   ADM[/admin/] -->|redirect| ACC
 ```

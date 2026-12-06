@@ -1,20 +1,23 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { Avatar, Container, PostGrid, Spinner, UserRepostsList } from "../components";
+import { Avatar, Container, PostGrid, SavedPostsList, Spinner, UserRepostsList } from "../components";
 import { usersService } from "../api/backend";
 import { userQueries } from "../api/queries";
 import { useQuery } from "../hooks/useQuery";
 import { useLoadMore } from "../hooks/useLoadMore";
 import { useAuthStatus } from "../hooks/useAuthStatus";
 
+// ownOnly tabs are private and shown only on the viewer's own profile.
 const TABS = [
   { id: "posts", label: "Posts" },
   { id: "reposts", label: "Reposts" },
+  { id: "saved", label: "Saved", icon: "ri-lock-line", ownOnly: true },
 ];
 
 const formatMonth = (date) => new Date(date).toLocaleDateString(undefined, { year: "numeric", month: "long" });
 
-// Public profile at /u/:id: header + tabs for the user's public posts and reposts.
+// Public profile at /u/:id: header + tabs for the user's public posts and
+// reposts, plus their private Saved posts on their own profile.
 const ProfilePage = () => {
   const { id } = useParams();
   const { user: viewer } = useAuthStatus();
@@ -48,6 +51,8 @@ const ProfilePage = () => {
 
   const { user, postCount } = profile.data;
   const isOwn = viewer?.id === user.id;
+  const tabs = TABS.filter((item) => !item.ownOnly || isOwn);
+  const activeTab = tabs.some((item) => item.id === tab) ? tab : "posts";
 
   return (
     <Container className="flex flex-col gap-8">
@@ -69,22 +74,24 @@ const ProfilePage = () => {
 
       <section>
         <div className="mb-4 flex items-center gap-1 border-b border-slate-200">
-          {TABS.map((item) => (
+          {tabs.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
-                tab === item.id
+              title={item.ownOnly ? "Only you can see this" : undefined}
+              className={`-mb-px inline-flex items-center gap-1 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+                activeTab === item.id
                   ? "border-indigo-600 text-indigo-700"
                   : "border-transparent text-slate-500 hover:text-slate-700"
               }`}
             >
               {item.label}
+              {item.icon && <i className={`${item.icon} text-xs text-slate-400`} aria-hidden="true"></i>}
             </button>
           ))}
         </div>
-        {tab === "posts" ? (
+        {activeTab === "posts" && (
           <>
             {posts.error && !posts.data && <p className="mb-4 text-sm text-red-600">{posts.error.message}</p>}
             <PostGrid
@@ -97,9 +104,11 @@ const ProfilePage = () => {
               isLoadingMore={isLoadingMore}
             />
           </>
-        ) : (
+        )}
+        {activeTab === "reposts" && (
           <UserRepostsList userId={user.id} emptyHint={isOwn ? "Posts you repost will show up here." : undefined} />
         )}
+        {activeTab === "saved" && <SavedPostsList />}
       </section>
     </Container>
   );
